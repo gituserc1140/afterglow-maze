@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090b20"><title>Afterglow Maze · StudioRApps</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#050611;color:white;min-height:100dvh;display:grid;place-items:center}main{position:relative;width:min(100vw,56.25dvh);aspect-ratio:9/16}canvas{display:block;width:100%;height:100%;touch-action:none}button{position:absolute;top:90.47%;width:20%;height:7.5%;background:transparent;border:0;padding:0;touch-action:none;cursor:pointer;border-radius:9px}button:focus-visible{outline:2px solid #fff}button[hidden]{display:none}</style></head><body><main aria-label="Afterglow Maze"><canvas width="360" height="640" tabindex="0" aria-label="Swipe or use arrow keys or WASD to steer. Press Space to start."></canvas><button hidden data-d="1" style="left:5%" aria-label="Left"></button><button hidden data-d="3" style="left:28.33%" aria-label="Up"></button><button hidden data-d="2" style="left:51.67%" aria-label="Down"></button><button hidden data-d="0" style="left:75%" aria-label="Right"></button></main>
+<script>
+'use strict';
+const cv=document.querySelector('canvas'),ctx=cv.getContext('2d'),btn=[...document.querySelectorAll('button')];
+const C=15,R=21,T=24,Y=68,W=C*T, DX=[1,-1,0,0,0],DY=[0,0,1,-1,0];
+const map=[
+'###############',
+'#o.....#.....o#',
+'#.###.#.#.###.#',
+'#.............#',
+'#.###.#.#.###.#',
+'#.....#.#.....#',
+'#####.###.#####',
+'#.....#.#.....#',
+'#.###.#.#.###.#',
+'#...#.....#...#',
+'... #.###.# ...',
+'#...#.....#...#',
+'#.###.###.###.#',
+'#.............#',
+'#.###.#.#.###.#',
+'#o..#.....#..o#',
+'###.#.###.#.###',
+'#.....#.#.....#',
+'#.#####.#####.#',
+'#.............#',
+'###############'];
+const mod=x=>(x+W)%W, wrap=x=>(x+C)%C, id=(x,y)=>y*C+wrap(x), col=x=>x%C,row=x=>Math.floor(x/C);
+const open=(x,y)=>y>=0&&y<R&&map[y][wrap(x)]!=='#';
+const opts=map.join('').split('').map((_,i)=>[0,1,2,3].filter(d=>open(col(i)+DX[d],row(i)+DY[d])));
+const next=(i,d)=>id(col(i)+DX[d],row(i)+DY[d]);
+const dist=opts.map((_,i)=>{let a=new Int16Array(C*R).fill(999),q=[i];a[i]=0;for(let k=0;k<q.length;k++)for(const d of opts[q[k]]){const j=next(q[k],d);if(a[j]!==999)continue;a[j]=a[q[k]]+1;q.push(j)}return a});
+const start=id(7,15),homes=[id(1,1),id(13,1),id(7,9)],colors=['#ff486d','#ff88d7','#59f6ff'];
+function actor(i,d=4){return {x:col(i)*T+12,y:row(i)*T+12,d,face:d===4?0:d,rest:0}}
+const tile=a=>id(Math.floor(a.x/T),Math.floor(a.y/T));
+const centered=a=>a.x%T===12&&a.y%T===12;
+function move(a,s,choose){if(centered(a)){const i=tile(a);a.d=choose(i);if(!opts[i].includes(a.d))a.d=4;if(a.d!==4)a.face=a.d}a.x=mod(a.x+DX[a.d]*s);a.y+=DY[a.d]*s}
+function gap(a,b){const x=Math.abs(a.x-b.x);return Math.hypot(Math.min(x,W-x),a.y-b.y)}
+function motion(s,choose,eat){const p=s.p;move(p,2,choose);eat(tile(p));if(s.power)s.power--;
+ for(let k=0;k<s.g.length;k++){const g=s.g[k];if(g.rest){g.rest--;continue}
+ move(g,1.5,i=>{const target=tile(p),away=s.power>0;let d=4,best=Infinity;for(const v of opts[i]){const n=next(i,v);const cost=(away?-1:1)*dist[target][n]+(v===(g.d^1)?1.35:0)+.04*((v+k)%4);if(cost<best){best=cost;d=v}}return d});
+ if(gap(p,g)<14){if(!s.power)return false;Object.assign(g,actor(homes[k]),{rest:120});s.bonus+=10}}
+ return true}
+let phase='start',score=0,best=0,level=1,want=0,lease=0,remain=0,age=0,s,dots,flash=0;
+try{best=+localStorage.getItem('afterglow-best')||0}catch{}
+function refill(){dots=map.join('').split('');remain=dots.filter(v=>v==='.'||v==='o').length;s={p:actor(start,0),g:homes.map(i=>actor(i)),power:0,bonus:0};want=0;lease=0}
+function begin(){score=0;level=1;flash=0;refill();setPhase('play')}
+function setPhase(v){phase=v;btn.forEach(b=>b.hidden=v!=='play')}
+function award(n){score+=n;if(score>best){best=score;try{localStorage.setItem('afterglow-best',best)}catch{}}}
+refill();
+// Recorder steering: rank legal routes using the same movement and collision rules as live play.
+function route(i){let beam=[{s:{p:{...s.p},g:s.g.map(g=>({...g})),power:s.power,bonus:0},seen:[],first:4,value:0}],choice=opts[i][0];
+ for(let depth=0;depth<8;depth++){const pool=[];for(const b of beam)for(const d of opts[tile(b.s.p)]){const sim={p:{...b.s.p},g:b.s.g.map(g=>({...g})),power:b.s.power,bonus:b.s.bonus},seen=b.seen.slice();let val=b.value,ok=true;
+ for(let tick=0;tick<12;tick++){ok=motion(sim,()=>d,k=>{if((dots[k]==='.'||dots[k]==='o')&&!seen.includes(k)){seen.push(k);val+=dots[k]==='o'?3:2;if(dots[k]==='o')sim.power=400}});if(!ok)break}
+ if(!ok)continue;const space=Math.min(...sim.g.map(g=>g.rest?100:gap(sim.p,g)/24));val+=Math.min(4,space)*.22+(sim.bonus-b.s.bonus)*.2;if(d===(b.s.p.d^1))val-=.35;pool.push({s:sim,seen,first:depth?b.first:d,value:val});}
+ if(!pool.length)break;pool.sort((a,b)=>b.value-a.value);const keys=new Set();beam=pool.filter(b=>{const k=[b.first,tile(b.s.p),b.s.p.d,...b.s.g.map(tile),!!b.s.power].join();if(keys.has(k))return false;keys.add(k);return true}).slice(0,28);choice=beam[0].first}
+ return choice}
+function step(){if(phase!=='play')return;
+ const live=lease>0;if(live)lease--;const old=s.bonus;const ok=motion(s,i=>{if(live){want=route(i)}return opts[i].includes(want)?want:s.p.d},i=>{const v=dots[i];if(v!=='.'&&v!=='o')return;dots[i]=' ';remain--;award(v==='o'?5:1);if(v==='o')s.power=400});
+ if(s.bonus>old)award(s.bonus-old);if(!ok){setPhase('over');return}if(!remain){level++;refill();flash=105}if(flash)flash--}
+const steer=d=>{if(phase==='play'){lease=0;want=d}};
+const keys={arrowright:0,d:0,arrowleft:1,a:1,arrowdown:2,s:2,arrowup:3,w:3};
+window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(key===' '||key==='enter'){e.preventDefault();if(!e.repeat&&phase!=='play')begin()}else if(key in keys){e.preventDefault();steer(keys[key])}});
+let origin=null;function press(e){if(phase!=='play'){begin();origin=null;return}origin=[e.clientX,e.clientY];if(e.pointerId!=null&&e.isTrusted)cv.setPointerCapture(e.pointerId)}
+function swipe(e){if(!origin)return;const x=e.clientX-origin[0],y=e.clientY-origin[1];if(Math.hypot(x,y)<12)return;steer(Math.abs(x)>Math.abs(y)?(x>0?0:1):(y>0?2:3));origin=[e.clientX,e.clientY]}
+cv.addEventListener('pointerdown',press);cv.addEventListener('pointermove',swipe);cv.addEventListener('pointerup',e=>{swipe(e);origin=null});cv.addEventListener('pointercancel',()=>{origin=null});
+for(const type of ['mousedown','touchstart','click'])cv.addEventListener(type,()=>{if(phase!=='play')begin()});
+for(const b of btn){const action=()=>steer(+b.dataset.d);b.addEventListener('pointerdown',action);b.addEventListener('click',action)}
+window.__STUDIORAPPS__={getState:()=>({phase,score,best,level,remaining:remain}),getInputState:()=>({direction:want,x:s.p.x,y:s.p.y+Y,moving:s.p.d}),autoStep:()=>{if(phase!=='play')return false;lease=7;return true}};
+function text(t,x,y,n=14,c='#fff',align='center',mono=false){ctx.textAlign=align;ctx.font=`${mono?'700':'900'} ${n}px ${mono?'monospace':'system-ui'}`;ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function rect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
+const walls=document.createElement('canvas');walls.width=360;walls.height=504;const wc=walls.getContext('2d');wc.fillStyle='#090d24';wc.fillRect(0,0,360,504);
+for(let y=0;y<R;y++)for(let x=0;x<C;x++)if(!open(x,y)){const a=x*T,b=y*T;wc.fillStyle='#171a42';wc.fillRect(a,b,T,T);wc.strokeStyle='#4975f7';wc.lineWidth=2;wc.beginPath();if(open(x-1,y)){wc.moveTo(a+2,b);wc.lineTo(a+2,b+T)}if(open(x+1,y)){wc.moveTo(a+T-2,b);wc.lineTo(a+T-2,b+T)}if(open(x,y-1)){wc.moveTo(a,b+2);wc.lineTo(a+T,b+2)}if(open(x,y+1)){wc.moveTo(a,b+T-2);wc.lineTo(a+T,b+T-2)}wc.stroke()}
+function ghost(g,k){const x=g.x,y=g.y+Y;if(g.rest)return;const c=s.power?'#5b74ff':colors[k];ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y-1,10,Math.PI,0);ctx.lineTo(x+10,y+9);for(let j=0;j<3;j++){ctx.lineTo(x+7-j*7,y+5+(Math.sin(age*.16+j)+1)*1.6);ctx.lineTo(x+3-j*7,y+10)}ctx.closePath();ctx.fill();for(const e of [-4,4]){ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(x+e,y-2,3,3.8,0,0,7);ctx.fill();ctx.fillStyle='#101230';ctx.fillRect(x+e-1+DX[g.face],y-3+DY[g.face],2,3)}}
+function draw(){ctx.fillStyle='#090b20';ctx.fillRect(0,0,360,640);ctx.drawImage(walls,0,Y);text('SCORE',15,20,10,'#99aee8','left',true);text(String(score).padStart(3,'0'),15,47,23,'#fff','left',true);text('AFTERGLOW MAZE',180,28,14,'#ffe788');text('STUDIORAPPS  /  '+String(level).padStart(2,'0'),180,46,9,'#a8bdef','center',true);text('BEST',345,20,10,'#99aee8','right',true);text(String(best).padStart(3,'0'),345,47,23,'#fff','right',true);ctx.fillStyle=s.power?'#ffe678':'#444cab';ctx.fillRect(0,62,s.power?s.power*.9:360,2);
+ for(let i=0;i<dots.length;i++){const v=dots[i];if(v!=='.'&&v!=='o')continue;const x=col(i)*T+12,y=row(i)*T+12+Y;ctx.beginPath();ctx.fillStyle=v==='o'?'#fff19d':'#9ebcf9';ctx.arc(x,y,v==='o'?4.4+.8*Math.sin(age*.14):1.65,0,7);ctx.fill()}
+ s.g.forEach(ghost);const p=s.p,dir=[0,Math.PI,Math.PI/2,-Math.PI/2][p.face],mouth=.13+Math.abs(Math.sin(age*.26))*.42;ctx.fillStyle='#ffe467';ctx.beginPath();ctx.arc(p.x,p.y+Y,10,dir+mouth,dir+2*Math.PI-mouth);ctx.lineTo(p.x,p.y+Y);ctx.fill();
+ const ds=[1,3,2,0];ds.forEach((d,j)=>{const x=18+j*84;rect(x,579,72,48,8,want===d&&phase==='play'?'#2f3d79':'#141b3a','#364b8e');text(['▶','◀','▼','▲'][d],x+36,610,19,'#c6d9ff')});
+ if(phase!=='play'){ctx.fillStyle='#030716bc';ctx.fillRect(0,68,360,504);rect(20,203,320,219,16,'#0e1534','#6b82ff');text('STUDIORAPPS  /  ARCADE',180,231,11,'#71eafa','center',true);text(phase==='start'?'AFTERGLOW':'GAME OVER',180,281,39,'#ffe467');if(phase==='start'){text('MAZE',180,320,33);text('Eat the dots. Outrun the ghosts.',180,348,13,'#bdd2ff')}else{text('SCORE  '+score+'     BEST  '+best,180,327,15,'#bdd2ff','center',true)}rect(65,366,230,37,8,'#ffe467');text(phase==='start'?'TAP TO PLAY':'TAP TO RESTART',180,390,15,'#131733','center',true)}else if(flash){rect(62,265,236,52,8,'#0e1534','#71eafa');text('MAZE CLEARED',180,298,23,'#ffe467')}
+}
+let last=null,acc=0;function loop(t){if(last===null)last=t;acc+=Math.min(64,t-last);last=t;while(acc>=1000/60){age++;step();acc-=1000/60}draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script></body></html>
